@@ -20,6 +20,7 @@ static char normfgcolor[]           = "#bbbbbb";
 static char selfgcolor[]            = "#eeeeee";
 static char selbordercolor[]        = "#005577";
 static char selbgcolor[]            = "#005577";
+
 static char *colors[][3] = {
        /*               fg           bg           border   */
        [SchemeNorm] = { normfgcolor, normbgcolor, normbordercolor },
@@ -36,17 +37,19 @@ static const Rule rules[] = {
 	 */
 	/* class                    instance    title       tags mask     isfloating   monitor    scratch key */
 	{ "Gimp",                    NULL,      NULL,           0,            1,           -1,        0  },
+	{ NULL,                      NULL,      "Peek",           0,            1,           -1,        0  },
 	{ "firefox",                 NULL,      NULL,           1 << 8,       0,           -1,        0  },
 	{ "davmail-DavGateway",      NULL,      NULL,           1 << 8,       1,           -1,        0  },
 	{ "zoom",                    NULL,      "Polls",        0,            1,           -1,        0  },
 	{ NULL,                      NULL,      "scratchpad",   0,            1,           -1,       's' },
 	{ NULL,                      NULL,      "scratchpad",   0,            1,           -1,       's' },
 	{ NULL,                      NULL,      "scratchpadalt",0,            1,           -1,       's' },
-	{ NULL,                      NULL,      "email",        0,            1,           -1,       'e' },
 	{ NULL,                      NULL,      "emacscratch",  0,            1,           -1,       'e' },
+	{ NULL,                      NULL,      "otherscratch",  0,            1,           -1,      'o' },
 	{ NULL,                      NULL,      "mixer",        0,            1,           -1,       'y' },
 	{ NULL,                      NULL,      "calculator",   0,            1,           -1,       'c' },
 	{ NULL,                      NULL,      "gtd",          0,            1,           -1,       'g' },
+	{ "Emulator",                NULL,      NULL,           0,            1,           -1,        0  }
 };
 
 /* layout(s) */
@@ -65,6 +68,7 @@ static const Layout layouts[] = {
 static const unsigned int deltamv   = 20; /* deltamvmv = the amount of pixels each movement will be by */
 #include "mv.c"
 #include "focusmv.c"
+#include "restart.c"
 
 /* key definitions */
 #define MODKEY Mod4Mask
@@ -86,7 +90,8 @@ static char dmenumon[2] = "0"; /* component of dmenucmd, manipulated in spawn() 
 /* TODO: add appropriate gaps to dmenu <05-06-20 Gavin Jaeger-Freeborn>*/
 static const char *dmenucmd[] = { "dmenu_run", "-m", dmenumon, "-p", ">>", NULL };
 static const char *termcmd[]  = { "st", NULL };
-/* static const char *emacs[]  = { "emacsclient", "-c", NULL }; */
+/* static const char *emacs[]  = { "emacsclient
+", "-c", NULL }; */
 /* static const char *termcmd[]  = { "/bin/sh", "-c", "${TERMINAL}", NULL }; */
 
 #define EMACS  "emacsclient", "-c", "-a", "emacs"
@@ -110,7 +115,8 @@ static const char *calc[]          =  {"c", term, "-t", "calculator", "-e", "qal
 static const char *mixer[]          =  {"y", term, "-t", "mixer", exec, "cm", NULL};
 /* static const char *email[]         =  { "emacsclient", "-c", "-e", "'(mu4e)'", NULL }; */
 /* static const char *email[]         =  { "m", term, "-t", "email", exec, "mutt", NULL }; */
-static const char *emacscratch[]   =  { "e", EMACS, "-T",  "emacscratch", NULL};
+static const char *emacscratch[]   =  { "e", EMACS, "-F" "'(name . \"emacscratch\")", NULL};
+static const char *otherscratch[]   =  { "o", EMACS, "-F" "'(name . \"otherscratch\")", NULL};
 
 static const char *rec[]           =  { "dmenurecord", NULL };
 /* static const char *mixer[]         =  { term, exec, "cm", NULL }; */
@@ -123,7 +129,8 @@ static const char *lup[]           =  { "cl", "up", "7", NULL };
 static const char *search[]        =  { "ducksearch", NULL };
 
 static const char *browser[]       =  { "/bin/sh", "-c", "ducksearch \"google-chrome-stable \"" , NULL };
-static const char *plumb[]         =  { "/bin/sh", "-c", "${PLUMBER} -c", NULL };
+static const char *recordstop[]    =  { "menurecord", "kill", NULL };
+static const char *plumb[]         =  { "cabl", "-c", NULL };
 static const char *clip[]          =  { "clipmenu", NULL };
 static const char *killit[]        =  { "menu-killall", NULL };
 static const char *power[]         =  { "power_menu.sh", NULL };
@@ -141,12 +148,13 @@ static Key keys[] = {
 	/* modifier                     key        function        argument */
 	{ MODKEY,                       XK_d,      spawn,          {.v = dmenucmd } },
 	{ MODKEY|ShiftMask,             XK_d,      spawn,          {.v = discord } },
+	{ MODKEY,                       XK_space,  spawn,          {.v = plumb } },
 	{ MODKEY,                       XK_Return, spawn,          {.v = emacs } },
 	/* { MODKEY,                       XK_Return, spawn,          {.v = termcmd } }, */
 	{ MODKEY|ShiftMask,             XK_Return, spawn,          {.v = emacs } },
 	{ MODKEY,                       XK_semicolon, spawn,       {.v = termcmd } },
 	{ MODKEY|ShiftMask,             XK_semicolon, spawn,       {.v = emacs } },
-	{ MODKEY,                       XK_c,      togglescratch,  {.v = calc } },
+	{ MODKEY,                       XK_c,      spawn,          {.v = termcmd } },
 	{ MODKEY,                       XK_u,      togglescratch,  {.v = scratchpadcmd } },
 	{ MODKEY|ShiftMask,             XK_u,      spawn,          {.v = scratchpadcmd } },
 	{ MODKEY,                       XK_b,      togglebar,      {0} },
@@ -157,7 +165,7 @@ static Key keys[] = {
 	{ MODKEY,                       XK_a,      incnmaster,     {.i = +1 } },
 	{ MODKEY,                       XK_s,      incnmaster,     {.i = -1 } },
 	{ MODKEY,                       XK_h,      focusmv,        {.i = -1 } },
-	{ MODKEY|ShiftMask,             XK_h,      mv,             {.i = 1} },
+	{ MODKEY|ShiftMask,             XK_h,      mv,             {.i = +1} },
 	{ MODKEY,             XK_bracketright,     setmfact,       {.f = +0.05} },
 	{ MODKEY,             XK_bracketleft,      setmfact,       {.f = -0.05} },
 	{ MODKEY,                       XK_l,      focusmv,        {.i = +1 } },
@@ -198,6 +206,7 @@ static Key keys[] = {
 	{ MODKEY,                       XK_y,      togglescratch,  {.v = mixer } },
 	/* { MODKEY,                       XK_e,      togglescratch,  {.v = email } }, */
 	{ MODKEY,                       XK_e,      togglescratch,  {.v = emacscratch } },
+	{ MODKEY,                       XK_o,      togglescratch,  {.v = otherscratch } },
 	{ MODKEY,                       XK_r,      spawn,          {.v = rec } },
 	{ MODKEY,                       XK_w,      spawn,          {.v = search } },
 	{ MODKEY|ShiftMask,             XK_w,      spawn,          {.v = browser } },
@@ -209,9 +218,10 @@ static Key keys[] = {
 	{ MODKEY|ControlMask,           XK_f,      spawn,          {.v = vup } },
 	{ MODKEY|ControlMask,           XK_d,      spawn,          {.v = lup } },
 	{ MODKEY|ControlMask,           XK_s,      spawn,          {.v = ldown } },
-	{ MODKEY|ShiftMask,             XK_s,      spawn,          {.v = spell } },
 	{ MODKEY|ControlMask,           XK_a,      spawn,          {.v = vdown } },
+	{ MODKEY|ShiftMask,             XK_s,      spawn,          {.v = spell } },
 	{ MODKEY,               XK_backslash,      spawn,          {.v = record} },
+	{ MODKEY|ShiftMask,     XK_backslash,      spawn,          {.v = recordstop} },
 
 	TAGKEYS(                        XK_1,                      0)
 	TAGKEYS(                        XK_2,                      1)
@@ -223,6 +233,7 @@ static Key keys[] = {
 	TAGKEYS(                        XK_8,                      7)
 	TAGKEYS(                        XK_9,                      8)
 	{ MODKEY|ShiftMask,             XK_q,      quit,           {0} },
+	{ MODKEY|ShiftMask,             XK_r,      restart,        {0} },
 };
 
 /* button definitions */
