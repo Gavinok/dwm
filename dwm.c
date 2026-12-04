@@ -137,6 +137,7 @@ struct Monitor {
 	int mx, my, mw, mh;   /* screen size */
 	int wx, wy, ww, wh;   /* window area  */
 	int gappx;            /* gaps between windows */
+	int sp, vp;           /* side and vertical padding of bar */
 	unsigned int seltags;
 	unsigned int sellt;
 	unsigned int tagset[2];
@@ -209,6 +210,7 @@ static void propertynotify(XEvent *e);
 static void quit(const Arg *arg);
 static Monitor *recttomon(int x, int y, int w, int h);
 static void resize(Client *c, int x, int y, int w, int h, int interact);
+static void resizebarwin(Monitor *m);
 static void resizeclient(Client *c, int x, int y, int w, int h);
 static void resizemouse(const Arg *arg);
 static void restack(Monitor *m);
@@ -239,9 +241,9 @@ static void toggleview(const Arg *arg);
 static void unfocus(Client *c, int setfocus);
 static void unmanage(Client *c, int destroyed);
 static void unmapnotify(XEvent *e);
+static void updatebarpadding(Monitor *m);
 static void updatebarpos(Monitor *m);
 static void updatebars(void);
-static void updatebarspace(Monitor *m);
 static void updateclientlist(void);
 static int updategeom(void);
 static void updatenumlockmask(void);
@@ -267,8 +269,6 @@ static int screen;
 static int sw, sh;           /* X display screen geometry width, height */
 static int bh, blw = 0;      /* bar geometry */
 static int lrpad;            /* sum of left and right padding for text */
-static int vp;               /* vertical padding for bar */
-static int sp;               /* side padding for bar */
 static int (*xerrorxlib)(Display *, XErrorEvent *);
 static unsigned int numlockmask = 0;
 static void (*handler[LASTEvent]) (XEvent *) = {
@@ -426,6 +426,7 @@ void
 arrangemon(Monitor *m)
 {
 	strncpy(m->ltsymbol, m->lt[m->sellt]->symbol, sizeof m->ltsymbol);
+	updatebarpadding(m);
 	if (m->lt[m->sellt]->arrange)
 		m->lt[m->sellt]->arrange(m);
 }
@@ -599,7 +600,7 @@ configurenotify(XEvent *e)
 				for (c = m->clients; c; c = c->next)
 					if (c->isfullscreen)
 						resizeclient(c, m->mx, m->my, m->mw, m->mh);
-				XMoveResizeWindow(dpy, m->barwin, m->wx + sp, m->by + vp, m->ww -  2 * sp, bh);
+				resizebarwin(m);
 			}
 			focus(NULL);
 			arrange(NULL);
@@ -671,6 +672,8 @@ createmon(void)
 	m->showbar = showbar;
 	m->topbar = topbar;
 	m->gappx = gappx;
+	m->sp = sidepad;
+	m->vp = topbar ? vertpad : -vertpad;
 	m->lt[0] = &layouts[0];
 	m->lt[1] = &layouts[1 % LENGTH(layouts)];
 	strncpy(m->ltsymbol, layouts[0].symbol, sizeof m->ltsymbol);
@@ -738,7 +741,7 @@ drawbar(Monitor *m)
 	if (m == selmon) { /* status is only drawn on selected monitor */
 		drw_setscheme(drw, scheme[SchemeNorm]);
 		sw = TEXTW(stext) - lrpad + 2; /* 2px right padding */
-		drw_text(drw, m->ww - sw - 2 * sp, 0, sw, bh, 0, stext, 0);
+		drw_text(drw, m->ww - sw - 2 * m->sp, 0, sw, bh, 0, stext, 0);
 	}
 
 	for (c = m->clients; c; c = c->next) {
@@ -764,12 +767,12 @@ drawbar(Monitor *m)
 	if ((w = m->ww - sw - x) > bh) {
 		if (m->sel) {
 			drw_setscheme(drw, scheme[m == selmon ? SchemeSel : SchemeNorm]);
-			drw_text(drw, x, 0, w - 2 * sp, bh, lrpad / 2, m->sel->name, 0);
+			drw_text(drw, x, 0, w - 2 * m->sp, bh, lrpad / 2, m->sel->name, 0);
 			if (m->sel->isfloating)
 				drw_rect(drw, x + boxs, boxs, boxw, boxw, m->sel->isfixed, 0);
 		} else {
 			drw_setscheme(drw, scheme[SchemeNorm]);
-			drw_rect(drw, x, 0, w - 2 * sp, bh, 1, 1);
+			drw_rect(drw, x, 0, w - 2 * m->sp, bh, 1, 1);
 		}
 	}
 	drw_map(drw, m->barwin, 0, 0, m->ww, bh);
@@ -1166,24 +1169,10 @@ maprequest(XEvent *e)
 }
 
 void
-updatebarspace(Monitor *m)
-{
-	XMoveResizeWindow(dpy, selmon->barwin, selmon->wx + sp, selmon->by + vp, selmon->ww - 2 * sp, bh);
-	updatebars();
-	updatestatus();
-	updatebarpos(m);
-}
-
-void
 monocle(Monitor *m)
 {
 	unsigned int n = 0;
 	Client *c;
-	if (sp != 0) {
-		sp = 0;
-		vp = 0;
-		updatebarspace(m);
-	}
 
 	for (c = m->clients; c; c = c->next)
 		if (ISVISIBLE(c))
@@ -1349,6 +1338,12 @@ resize(Client *c, int x, int y, int w, int h, int interact)
 {
 	if (applysizehints(c, &x, &y, &w, &h, interact))
 		resizeclient(c, x, y, w, h);
+}
+
+void
+resizebarwin(Monitor *m)
+{
+	XMoveResizeWindow(dpy, m->barwin, m->wx + m->sp, m->by + m->vp, m->ww - 2 * m->sp, bh);
 }
 
 void
@@ -1589,13 +1584,11 @@ setfullscreen(Client *c, int fullscreen)
 		c->oldbw = c->bw;
 		c->bw = 0;
 		c->isfloating = 1;
-		if(fullscreen == 1){
+		arrangemon(c->mon);
+		if (fullscreen == 1)
 			resizeclient(c, c->mon->mx, c->mon->my, c->mon->mw, c->mon->mh);
-		}else{
-			/* if just wanted to maximize */
-			resizeclient(selmon->sel, selmon->sel->mon->mx, selmon->sel->mon->my + bh,
-					selmon->sel->mon->mw, selmon->sel->mon->mh - bh);
-		}
+		else /* maximize below the bar */
+			resizeclient(c, c->mon->wx, c->mon->wy, c->mon->ww, c->mon->wh);
 		XRaiseWindow(dpy, c->win);
 	} else if (!fullscreen && c->isfullscreen){
 		XChangeProperty(dpy, c->win, netatom[NetWMState], XA_ATOM, 32,
@@ -1672,8 +1665,6 @@ setup(void)
 	lrpad = drw->fonts->h;
 	bh = drw->fonts->h + 2;
 	updategeom();
-	sp = sidepad;
-	vp = (topbar == 1) ? vertpad : - vertpad;
 	/* init atoms */
 	utf8string = XInternAtom(dpy, "UTF8_STRING", False);
 	wmatom[WMProtocols] = XInternAtom(dpy, "WM_PROTOCOLS", False);
@@ -1817,12 +1808,6 @@ tile(Monitor *m)
 	unsigned int i, n, h, mw, my, ty;
 	Client *c;
 
-	if (sp != sidepad) {
-		sp = sidepad;
-		vp = (topbar == 1) ? vertpad : - vertpad;
-		updatebarspace(m);
-	}
-
 	for (n = 0, c = nexttiled(m->clients); c; c = nexttiled(c->next), n++);
 	if (n == 0)
 		return;
@@ -1848,7 +1833,7 @@ togglebar(const Arg *arg)
 {
 	selmon->showbar = !selmon->showbar;
 	updatebarpos(selmon);
-	XMoveResizeWindow(dpy, selmon->barwin, selmon->wx + sp, selmon->by + vp, selmon->ww - 2 * sp, bh);
+	resizebarwin(selmon);
 	arrange(selmon);
 }
 
@@ -1981,7 +1966,7 @@ updatebars(void)
 	for (m = mons; m; m = m->next) {
 		if (m->barwin)
 			continue;
-		m->barwin = XCreateWindow(dpy, root, m->wx + sp, m->by + vp, m->ww - 2 * sp, bh, 0, DefaultDepth(dpy, screen),
+		m->barwin = XCreateWindow(dpy, root, m->wx + m->sp, m->by + m->vp, m->ww - 2 * m->sp, bh, 0, DefaultDepth(dpy, screen),
 				CopyFromParent, DefaultVisual(dpy, screen),
 				CWOverrideRedirect|CWBackPixmap|CWEventMask, &wa);
 		XDefineCursor(dpy, m->barwin, cursor[CurNormal]->cursor);
@@ -1991,18 +1976,40 @@ updatebars(void)
 }
 
 void
+updatebarpadding(Monitor *m)
+{
+	int sp = sidepad, vp = m->topbar ? vertpad : -vertpad;
+	Client *c;
+
+	/* flatten the bar in monocle or while a visible client is fullscreen */
+	if (m->lt[m->sellt]->arrange == monocle)
+		sp = vp = 0;
+	else
+		for (c = m->clients; c; c = c->next)
+			if (ISVISIBLE(c) && c->isfullscreen) {
+				sp = vp = 0;
+				break;
+			}
+	if (sp == m->sp && vp == m->vp)
+		return;
+	m->sp = sp;
+	m->vp = vp;
+	updatebarpos(m);
+	resizebarwin(m);
+	drawbar(m);
+}
+
+void
 updatebarpos(Monitor *m)
 {
 	m->wy = m->my;
 	m->wh = m->mh;
 	if (m->showbar) {
-		m->wh = m->wh - abs(vp) - bh;
-		m->by = m->topbar ? m->wy : m->wy + m->wh + abs(vp);
-		m->wy = m->topbar ? m->wy + bh + vp : m->wy;
-	} else if (topbar == 1)
-		m->by = -bh - vertpad;
-	else
-		m->by = -bh + vertpad;
+		m->wh = m->wh - abs(m->vp) - bh;
+		m->by = m->topbar ? m->wy : m->wy + m->wh + abs(m->vp);
+		m->wy = m->topbar ? m->wy + bh + m->vp : m->wy;
+	} else
+		m->by = -bh - m->vp;
 }
 
 void
