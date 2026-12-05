@@ -1491,6 +1491,11 @@ sendmon(Client *c, Monitor *m)
 	unfocus(c, 1);
 	detach(c);
 	detachstack(c);
+	/* keep floating clients at the same offset unless already moved there */
+	if (c->isfloating && recttomon(c->x, c->y, c->w, c->h) != m) {
+		c->x += m->mx - c->mon->mx;
+		c->y += m->my - c->mon->my;
+	}
 	c->mon = m;
 	c->tags = m->tagset[m->seltags]; /* assign tags of target monitor */
 	attach(c);
@@ -1855,11 +1860,16 @@ void
 togglescratch(const Arg *arg)
 {
 	Client *c;
+	Monitor *m;
 	unsigned int found = 0;
 
-	for (c = selmon->clients; c && !(found = c->scratchkey == ((char**)arg->v)[0][0]); c = c->next);
+	for (m = mons; m && !found; m = m->next)
+		for (c = m->clients; c && !(found = c->scratchkey == ((char**)arg->v)[0][0]); c = c->next);
 	if (found) {
-		c->tags = ISVISIBLE(c) ? 0 : selmon->tagset[selmon->seltags];
+		if (c->mon != selmon)
+			sendmon(c, selmon);
+		else
+			c->tags = ISVISIBLE(c) ? 0 : selmon->tagset[selmon->seltags];
 		focus(NULL);
 		arrange(selmon);
 

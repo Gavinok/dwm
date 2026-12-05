@@ -59,6 +59,7 @@ void
 mv(const Arg *arg) 
 {
 	Client *c;
+	Monitor *m;
 	int axis = arg->i;
 	if (!(c = selmon->sel))
 		return;
@@ -89,6 +90,11 @@ mv(const Arg *arg)
 		c->y = c->oldy - delta;
 		XWarpPointer(dpy, None, c->win, 
 				0, 0, 0, 0, (c->w/2),(c->h/2));
+	}
+	if ((m = recttomon(c->x, c->y, c->w, c->h)) != selmon) {
+		sendmon(c, m);
+		selmon = m;
+		focus(NULL);
 	}
 }
 
