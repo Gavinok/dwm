@@ -69,6 +69,7 @@ static const unsigned int deltamv   = 20; /* deltamvmv = the amount of pixels ea
 #include "mv.c"
 #include "focusmv.c"
 #include "restart.c"
+#include "xresources.c"
 
 /* key definitions */
 #define MODKEY Mod4Mask
@@ -85,10 +86,10 @@ static const unsigned int deltamv   = 20; /* deltamvmv = the amount of pixels ea
 /* static const char *scratchpadcmd[] = { "st", "-t", scratchpadname, "-g", "120x34", NULL }; */
 
 /* commands */
-static char dmenumon[2] = "0"; /* component of dmenucmd, manipulated in spawn() */
+static char dmenumon[2] = "0";
+static char dmenux[8] = "0", dmenuy[8] = "0"; /* bar padding, set in spawn() */
 
-/* TODO: add appropriate gaps to dmenu <05-06-20 Gavin Jaeger-Freeborn>*/
-static const char *dmenucmd[] = { "dmenu_run", "-m", dmenumon, "-p", ">>", NULL };
+static const char *dmenucmd[] = { "dmenu_run", "-m", dmenumon, "-x", dmenux, "-y", dmenuy, "-p", ">>", NULL };
 static const char *termcmd[]  = { "st", NULL };
 /* static const char *emacs[]  = { "emacsclient
 ", "-c", NULL }; */
@@ -184,7 +185,7 @@ static Key keys[] = {
 	{ MODKEY,                       XK_period, focusmon,       {.i = +1 } },
 	{ MODKEY|ShiftMask,             XK_comma,  tagmon,         {.i = -1 } },
 	{ MODKEY|ShiftMask,             XK_period, tagmon,         {.i = +1 } },
-	{ MODKEY,                       XK_F5,     xrdb,           {.v = NULL } },
+	{ MODKEY,                       XK_F5,     restart,        {0} },
 	{ MODKEY,                       XK_z,      spawn,          {.v = wac } },
 	{ MODKEY,                       XK_minus,  setgaps,        {.i = -5 } },
 	{ MODKEY|ShiftMask,             XK_equal,  setgaps,        {.i = +5 } },
